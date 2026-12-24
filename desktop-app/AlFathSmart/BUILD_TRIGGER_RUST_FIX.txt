@@ -1,0 +1,1 @@
+Trigger build after applying the confirmed Rust compile fixes in updater.rs.
