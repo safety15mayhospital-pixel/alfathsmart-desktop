@@ -1,0 +1,184 @@
+--- a/desktop-app/AlFathSmart/src-tauri/src/lan.rs
++++ b/desktop-app/AlFathSmart/src-tauri/src/lan.rs
+@@ -5,6 +5,11 @@
+ use sha2::{Digest, Sha256};
+ use std::collections::HashSet;
+ 
++const MAX_DEVICE_ID_BYTES: usize = 128;
++const MAX_BRANCH_ID_BYTES: usize = 128;
++const MAX_CLIENT_TX_ID_BYTES: usize = 128;
++const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
++
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+ #[serde(rename_all = "camelCase")]
+ pub struct LanSyncPacket {
+@@ -14,7 +19,7 @@
+     pub branch_id: String,
+     pub payload_json: String,
+     pub timestamp_unix: i64,
+-    /// HMAC-SHA256(shared_lan_secret, device_id | branch_id | client_tx_id | timestamp | payload_json).
++    /// HMAC-SHA256 over a versioned, length-prefixed encoding of every packet field.
+     pub auth_mac_hex: String,
+ }
+ 
+@@ -72,6 +77,29 @@
+     difference == 0
+ }
+ 
++/// Encodes fields unambiguously so embedded separators cannot create signed-message collisions.
++/// The domain separator prevents this MAC from being reused for another protocol.
++fn canonical_lan_message(
++    device_id: &str,
++    branch_id: &str,
++    client_tx_id: &str,
++    timestamp_unix: i64,
++    payload_json: &str,
++) -> Vec<u8> {
++    fn push_field(output: &mut Vec<u8>, field: &[u8]) {
++        output.extend_from_slice(&(field.len() as u64).to_be_bytes());
++        output.extend_from_slice(field);
++    }
++
++    let mut message = b"ALFATH-LAN-SYNC-V1\0".to_vec();
++    push_field(&mut message, device_id.as_bytes());
++    push_field(&mut message, branch_id.as_bytes());
++    push_field(&mut message, client_tx_id.as_bytes());
++    message.extend_from_slice(&timestamp_unix.to_be_bytes());
++    push_field(&mut message, payload_json.as_bytes());
++    message
++}
++
+ pub fn compute_lan_mac(
+     shared_secret: &str,
+     device_id: &str,
+@@ -80,8 +108,17 @@
+     timestamp_unix: i64,
+     payload_json: &str,
+ ) -> String {
+-    let message = format!("{device_id}|{branch_id}|{client_tx_id}|{timestamp_unix}|{payload_json}");
+-    hex::encode(hmac_sha256(shared_secret.as_bytes(), message.as_bytes()))
++    let message = canonical_lan_message(device_id, branch_id, client_tx_id, timestamp_unix, payload_json);
++    hex::encode(hmac_sha256(shared_secret.as_bytes(), &message))
++}
++
++fn rejected_ack(packet: &LanSyncPacket) -> LanSyncAck {
++    LanSyncAck {
++        accepted: false,
++        duplicate_ignored: false,
++        client_tx_id: packet.client_tx_id.clone(),
++        message: "فشل التحقق من توقيع جهاز الشبكة الداخلية.".to_string(),
++    }
+ }
+ 
+ pub fn accept_sync_packet(
+@@ -89,31 +126,42 @@
+     seen_tx_ids: &mut HashSet<String>,
+     packet: &LanSyncPacket,
+ ) -> LanSyncAck {
+-    let message = format!(
+-        "{}|{}|{}|{}|{}",
+-        packet.device_id, packet.branch_id, packet.client_tx_id, packet.timestamp_unix, packet.payload_json
+-    );
+-    let expected = hmac_sha256(shared_secret.as_bytes(), message.as_bytes());
+     let now = std::time::SystemTime::now()
+         .duration_since(std::time::UNIX_EPOCH)
+-        .unwrap_or_default().as_secs() as i64;
++        .unwrap_or_default()
++        .as_secs() as i64;
+     let timestamp_fresh = packet.timestamp_unix > 0
+         && packet.timestamp_unix <= now + 60
+         && now.saturating_sub(packet.timestamp_unix) <= 300;
++
++    // Reject oversized or malformed input before allocating the signed message or
++    // parsing JSON. This keeps unauthenticated packets bounded in memory and CPU.
+     if shared_secret.as_bytes().len() < 32
+         || packet.device_id.trim().is_empty()
++        || packet.device_id.len() > MAX_DEVICE_ID_BYTES
+         || packet.branch_id.trim().is_empty()
++        || packet.branch_id.len() > MAX_BRANCH_ID_BYTES
+         || packet.client_tx_id.trim().is_empty()
++        || packet.client_tx_id.len() > MAX_CLIENT_TX_ID_BYTES
++        || packet.payload_json.len() > MAX_PAYLOAD_BYTES
+         || !timestamp_fresh
+-        || !constant_time_hex_eq(&expected, &packet.auth_mac_hex)
++        || serde_json::from_str::<serde_json::Value>(&packet.payload_json).is_err()
+     {
+-        return LanSyncAck {
+-            accepted: false,
+-            duplicate_ignored: false,
+-            client_tx_id: packet.client_tx_id.clone(),
+-            message: "فشل التحقق من توقيع جهاز الشبكة الداخلية.".to_string(),
+-        };
++        return rejected_ack(packet);
+     }
++
++    let message = canonical_lan_message(
++        &packet.device_id,
++        &packet.branch_id,
++        &packet.client_tx_id,
++        packet.timestamp_unix,
++        &packet.payload_json,
++    );
++    let expected = hmac_sha256(shared_secret.as_bytes(), &message);
++    if !constant_time_hex_eq(&expected, &packet.auth_mac_hex) {
++        return rejected_ack(packet);
++    }
++
+     if seen_tx_ids.contains(&packet.client_tx_id) {
+         return LanSyncAck {
+             accepted: true,
+@@ -136,6 +184,45 @@
+     use super::*;
+ 
+     #[test]
++    fn test_hmac_sha256_rfc4231_case_1() {
++        let key = [0x0bu8; 20];
++        let actual = hex::encode(hmac_sha256(&key, b"Hi There"));
++        assert_eq!(
++            actual,
++            "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
++        );
++    }
++
++    #[test]
++    fn test_lan_canonical_encoding_prevents_delimiter_collisions() {
++        let first = canonical_lan_message("device|branch", "branch", "tx", 1, "{}");
++        let second = canonical_lan_message("device", "branch|branch", "tx", 1, "{}");
++        assert_ne!(first, second);
++    }
++
++    #[test]
++    fn test_lan_rejects_malformed_or_oversized_payload() {
++        let secret = "LAN-KEY-1234567890-0123456789-ABCDEF";
++        let mut seen = HashSet::new();
++        let timestamp = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
++        let mut packet = LanSyncPacket {
++            client_tx_id: "tx-invalid".into(),
++            device_id: "pos-1".into(),
++            branch_id: "b1".into(),
++            payload_json: "not-json".into(),
++            timestamp_unix: timestamp,
++            auth_mac_hex: String::new(),
++        };
++        packet.auth_mac_hex = compute_lan_mac(secret, &packet.device_id, &packet.branch_id, &packet.client_tx_id, timestamp, &packet.payload_json);
++        assert!(!accept_sync_packet(secret, &mut seen, &packet).accepted);
++
++        packet.payload_json = " ".repeat(MAX_PAYLOAD_BYTES + 1);
++        packet.auth_mac_hex = compute_lan_mac(secret, &packet.device_id, &packet.branch_id, &packet.client_tx_id, timestamp, &packet.payload_json);
++        assert!(!accept_sync_packet(secret, &mut seen, &packet).accepted);
++    }
++
++    #[test]
+     fn test_lan_idempotency_and_auth_rejection() {
+         let mut seen = HashSet::new();
+         let secret = "LAN-KEY-1234567890-0123456789-ABCDEF";
+@@ -136,6 +229,45 @@
+         let ack1 = accept_sync_packet(secret, &mut seen, &pkt);
+         assert!(ack1.accepted && !ack1.duplicate_ignored);
+         let ack2 = accept_sync_packet(secret, &mut seen, &pkt);
+         assert!(ack2.accepted && ack2.duplicate_ignored);
+         let bad = accept_sync_packet("WRONG-KEY-THAT-IS-ALSO-LONG-ENOUGH", &mut seen, &pkt);
+         assert!(!bad.accepted);
+     }
+ }
