@@ -1,4 +1,4 @@
-# Rebuild after company release credentials were configured.
+# Rebuild requested: run the Windows customer installer pipeline.
 name: AlFathSmart Windows EXE Build
 
 on:
