@@ -1,1 +1,1 @@
-Trigger Windows build after adding the OpenSSL dependency setup for SQLCipher.
+Trigger Windows build after configuring OpenSSL for SQLCipher and isolating runs per commit.
