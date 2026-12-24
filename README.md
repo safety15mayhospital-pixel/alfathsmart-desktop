@@ -46,3 +46,25 @@ The following describes the pinned customer source archive plus the reviewed bui
 4. Test installation, first run, database creation, backup/restore, update rollback, and license activation on a clean Windows machine.
 5. Treat exported mobile JSON reports as sensitive business data; do not upload them to public or shared storage.
 
+
+
+## Publish a customer installer to the public website
+
+The private build workflow now publishes the verified customer installer to the public website repository's Releases page when a version tag is pushed.
+
+Before creating a release, configure these repository settings in **Settings → Secrets and variables → Actions**:
+
+- **Variable** `ALFATH_PUBLIC_KEY_BASE64`: the company's Ed25519 public key, Base64-encoded (32 decoded bytes). It must match the private signing key kept offline in the company's License Center. Never upload the private key.
+- **Secret** `ALFATH_PUBLIC_RELEASE_TOKEN`: a fine-grained GitHub token with **Contents: Read and write** access only to `safety15mayhospital-pixel/al-fateh-smart-systems`. This is used only to publish release assets to the public website repository.
+- Optional **Variable** `ALFATH_UPDATE_MANIFEST_URL`: the HTTPS URL of the signed update manifest. Leave unset until the real update endpoint is deployed.
+
+To publish version 2.7.2 after configuring the real vendor public key and release token:
+
+```powershell
+git tag v2.7.2
+git push origin v2.7.2
+```
+
+The Windows runner runs Rust tests, builds the NSIS EXE, calculates SHA-256, and publishes `AlFathSmart-Setup.exe` plus `SHA256SUMS.txt` to the public website repository as release `alfathsmart-v2.7.2`. The website download button points to the latest public release asset.
+
+If the public key is absent, the workflow marks the build as test-only and skips public release publishing. If the release token is absent, it also skips publishing. Do not distribute a test build to customers. A successful GitHub build is not a substitute for a clean Windows offline installation/activation test.
