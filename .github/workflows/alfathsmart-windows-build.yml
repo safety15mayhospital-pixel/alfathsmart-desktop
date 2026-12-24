@@ -13,7 +13,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: alfathsmart-windows-${{ github.ref }}
+  # Give each commit its own slot so a stale build cannot block a corrected build.
+  group: alfathsmart-windows-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
