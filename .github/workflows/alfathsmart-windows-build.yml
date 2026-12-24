@@ -48,11 +48,15 @@ jobs:
         run: |
           $patchPath = Join-Path $env:GITHUB_WORKSPACE "desktop-app\patches\lan-protocol-hardening.patch"
           if (-not (Test-Path $patchPath)) { throw "Reviewed LAN hardening patch is missing: $patchPath" }
-          git apply --check --whitespace=error $patchPath
-          if ($LASTEXITCODE -ne 0) { throw "LAN hardening patch does not match the pinned customer source archive." }
-          git apply --whitespace=error $patchPath
-          if ($LASTEXITCODE -ne 0) { throw "Failed to apply LAN hardening patch." }
           $lanPath = Join-Path $env:GITHUB_WORKSPACE "desktop-app\AlFathSmart\src-tauri\src\lan.rs"
+          if (-not (Test-Path $lanPath)) { throw "LAN source file is missing after archive extraction: $lanPath" }
+          $lanText = [IO.File]::ReadAllText($lanPath)
+          $lanText = $lanText.Replace("`r`n", "`n")
+          [IO.File]::WriteAllText($lanPath, $lanText, [Text.UTF8Encoding]::new($false))
+          git apply --check --ignore-whitespace $patchPath
+          if ($LASTEXITCODE -ne 0) { throw "LAN hardening patch does not match the pinned customer source archive after line-ending normalization." }
+          git apply --ignore-whitespace $patchPath
+          if ($LASTEXITCODE -ne 0) { throw "Failed to apply LAN hardening patch." }
           if (-not (Select-String -Path $lanPath -SimpleMatch "ALFATH-LAN-SYNC-V1" -Quiet)) {
             throw "LAN hardening patch verification failed."
           }
