@@ -41,6 +41,21 @@ jobs:
             Expand-Archive -LiteralPath $sourceArchive -DestinationPath $env:GITHUB_WORKSPACE -Force
           }
 
+      - name: Apply updater Rust compile fixes
+        run: |
+          $updaterPath = Join-Path (Get-Location) "src-tauri\\src\\updater.rs"
+          if (-not (Test-Path $updaterPath)) { throw "Updater source file is missing: $updaterPath" }
+          $source = [IO.File]::ReadAllText($updaterPath)
+          $readOld = ".read(&buf)"
+          $readNew = ".read(&mut buf)"
+          $backupOld = "crate::db::create_pre_update_backup(app, target_version)?;"
+          $backupNew = "crate::db::create_pre_update_backup(app.clone(), target_version)?;"
+          if ([regex]::Matches($source, [regex]::Escape($readOld)).Count -ne 1) { throw "Expected exactly one immutable updater read call; source changed or patch already applied." }
+          if ([regex]::Matches($source, [regex]::Escape($backupOld)).Count -ne 1) { throw "Expected exactly one moved AppHandle backup call; source changed or patch already applied." }
+          $source = $source.Replace($readOld, $readNew).Replace($backupOld, $backupNew)
+          [IO.File]::WriteAllText($updaterPath, $source, [Text.UTF8Encoding]::new($false))
+          if (-not $source.Contains($readNew) -or -not $source.Contains($backupNew)) { throw "Updater compile fixes could not be verified." }
+
       - name: Validate customer source package
         run: |
           if (-not (Test-Path "src-tauri/Cargo.toml")) {
