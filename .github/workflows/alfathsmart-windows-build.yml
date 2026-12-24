@@ -56,6 +56,19 @@ jobs:
           [IO.File]::WriteAllText($updaterPath, $source, [Text.UTF8Encoding]::new($false))
           if (-not $source.Contains($readNew) -or -not $source.Contains($backupNew)) { throw "Updater compile fixes could not be verified." }
 
+          # Keep the LAN auth/idempotency test independent of a stale hard-coded 2024 timestamp.
+          $lanPath = Join-Path (Get-Location) "src-tauri\src\lan.rs"
+          if (-not (Test-Path $lanPath)) { throw "LAN source file is missing: $lanPath" }
+          $lanSource = [IO.File]::ReadAllText($lanPath)
+          $oldTimestamp = "1734950400"
+          if ([regex]::Matches($lanSource, [regex]::Escape($oldTimestamp)).Count -ne 2) { throw "Expected exactly two stale LAN test timestamps." }
+          $testClock = "        let test_timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;`n"
+          $testAnchor = '        let secret = "LAN-KEY-1234567890-0123456789-ABCDEF";' + "`n"
+          if (-not $lanSource.Contains($testAnchor)) { throw "LAN test timestamp insertion point was not found." }
+          $lanSource = $lanSource.Replace($testAnchor, $testAnchor + $testClock).Replace($oldTimestamp, "test_timestamp")
+          [IO.File]::WriteAllText($lanPath, $lanSource, [Text.UTF8Encoding]::new($false))
+          if (-not $lanSource.Contains("let test_timestamp =") -or $lanSource.Contains($oldTimestamp)) { throw "LAN test timestamp fix could not be verified." }
+
       - name: Validate customer source package
         run: |
           if (-not (Test-Path "src-tauri/Cargo.toml")) {
