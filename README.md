@@ -18,11 +18,13 @@ A build without the company's real Ed25519 public key is a test build only and c
 The current workflow supports:
 - `workflow_dispatch` manual runs.
 - Pushes to `main` when the workflow file, the customer source archive, `desktop-app/AlFathSmart/**`, or a reviewed patch under `desktop-app/patches/**` changes.
-- A customer installer artifact named `AlFathSmart-Setup.exe` and `SHA256SUMS.txt`, retained for 30 days.
+- Version tags matching `v*` (for example, `v2.7.2`) trigger a version-stamped Windows build.
+- Every successful build uploads `AlFathSmart-Setup.exe` and `SHA256SUMS.txt` as a workflow artifact retained for 30 days.
+- A version-tag build publishes those two files as a Release in the public website repository when the public key and release token are configured.
 
-The current workflow does **not** create a GitHub Release from version tags and does **not** build or upload a License Center installer. Do not assume either deliverable exists until a separate, reviewed workflow is implemented.
+The current workflow does **not** build or upload a License Center installer. Do not assume that deliverable exists until a separate, reviewed workflow is implemented.
 
-If `ALFATH_PUBLIC_KEY_BASE64` is absent, the log marks the output as **TEST BUILD ONLY**; customer licenses will not activate. If `ALFATH_UPDATE_MANIFEST_URL` is absent, automatic updates are not configured. Do not publish the test artifact to customers.
+If `ALFATH_PUBLIC_KEY_BASE64` is absent, the output is not suitable for customer license activation and public release is skipped. If `ALFATH_UPDATE_MANIFEST_URL` is absent, automatic updates are not configured; manual/test builds can still complete, but a customer rollout must not promise automatic updates.
 
 ## Application feature status (source review)
 
@@ -50,7 +52,7 @@ The following describes the pinned customer source archive plus the reviewed bui
 
 ## Publish a customer installer to the public website
 
-The private build workflow now publishes the verified customer installer to the public website repository's Releases page when a version tag is pushed.
+The private build workflow publishes the customer installer to the public website repository's Releases page when a version tag is pushed, provided the public key and release token are configured. A successful build alone does not establish that installation, activation, or updates passed end-to-end testing.
 
 Before creating a release, configure these repository settings in **Settings → Secrets and variables → Actions**:
 
@@ -67,4 +69,4 @@ git push origin v2.7.2
 
 The Windows runner runs Rust tests, builds the NSIS EXE, calculates SHA-256, and publishes `AlFathSmart-Setup.exe` plus `SHA256SUMS.txt` to the public website repository as release `alfathsmart-v2.7.2`. The website download button points to the latest public release asset.
 
-If the public key is absent, the workflow marks the build as test-only and skips public release publishing. If the release token is absent, it also skips publishing. Do not distribute a test build to customers. A successful GitHub build is not a substitute for a clean Windows offline installation/activation test.
+If the public key is absent, the workflow skips public release publishing. If the release token is absent, it also skips publishing. If the manifest URL is absent, the build can still succeed but automatic updates remain unconfigured. Do not distribute an unverified build to customers. A successful GitHub build is not a substitute for a clean Windows offline installation/activation test.
