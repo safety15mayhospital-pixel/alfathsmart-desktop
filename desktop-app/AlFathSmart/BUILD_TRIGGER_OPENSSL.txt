@@ -1,0 +1,1 @@
+Trigger Windows build after adding the OpenSSL dependency setup for SQLCipher.
