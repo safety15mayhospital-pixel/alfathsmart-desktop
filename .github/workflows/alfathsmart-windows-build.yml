@@ -100,6 +100,133 @@ jobs:
           if (-not (Test-Path "src-tauri/icons/icon.ico")) { throw "Customer Windows icon is missing." }
           if (-not (Test-Path "ui/index.html")) { throw "Customer offline UI is missing." }
 
+      - name: Stamp installer version from release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $version = "$env:GITHUB_REF_NAME".TrimStart('v')
+          if ($version -notmatch '^\\d+\\.\\d+\\.\\d+([.-][0-9A-Za-z.-]+)?
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            desktop-app/AlFathSmart/src-tauri -> target
+
+      - name: Install NSIS
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y --no-progress }
+          $programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
+          $nsis = @((Join-Path $programFilesX86 "NSIS\makensis.exe"), (Join-Path $env:ProgramFiles "NSIS\makensis.exe")) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $nsis) {
+            $nsisCommand = Get-Command makensis -ErrorAction SilentlyContinue
+            if (-not $nsisCommand) { throw "NSIS makensis.exe was not found after installation." }
+            $nsis = $nsisCommand.Source
+          }
+          & $nsis /VERSION
+
+      - name: Configure signing public key and update endpoint
+        run: |
+          $publicKey = "$env:ALFATH_PUBLIC_KEY_BASE64".Trim()
+          $manifestUrl = "$env:ALFATH_UPDATE_MANIFEST_URL".Trim()
+          if (-not [string]::IsNullOrWhiteSpace($publicKey)) {
+            $publicBytes = [Convert]::FromBase64String($publicKey)
+            if ($publicBytes.Length -ne 32) { throw "The Ed25519 public key must decode to exactly 32 bytes." }
+            $file = "src-tauri/src/licensing.rs"
+            $source = [IO.File]::ReadAllText((Join-Path (Get-Location) $file))
+            $pattern = 'PUBLIC_KEY_BASE64:\s*&str\s*=\s*"([^"]+)"'
+            if (-not [regex]::IsMatch($source, $pattern)) { throw "PUBLIC_KEY_BASE64 constant was not found." }
+            $replacement = 'PUBLIC_KEY_BASE64: &str = "' + $publicKey + '"'
+            $source = [regex]::Replace($source, $pattern, $replacement, 1)
+            [IO.File]::WriteAllText((Join-Path (Get-Location) $file), $source, [Text.UTF8Encoding]::new($false))
+          } else {
+            Write-Warning "No company public key configured. TEST BUILD ONLY; customer licenses will not activate."
+          }
+          if (-not [string]::IsNullOrWhiteSpace($manifestUrl)) {
+            if ($manifestUrl -notmatch '^https://[^/]+/.+') { throw "Update manifest must be a full HTTPS URL." }
+            "ALFATH_UPDATE_MANIFEST_URL=$manifestUrl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else {
+            Write-Warning "No HTTPS update manifest configured; automatic updates are not configured."
+          }
+
+      - name: Verify offline UI and installer configuration
+        run: .\verify-offline.ps1
+
+      - name: Install OpenSSL for SQLCipher
+        run: |
+          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          if ([string]::IsNullOrWhiteSpace($vcpkgRoot)) { $vcpkgRoot = "C:\vcpkg" }
+          $vcpkgExe = Join-Path $vcpkgRoot "vcpkg.exe"
+          if (-not (Test-Path $vcpkgExe)) { throw "vcpkg was not found at $vcpkgExe." }
+          & $vcpkgExe install openssl:x64-windows
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL installation through vcpkg failed." }
+          $opensslRoot = Join-Path $vcpkgRoot "installed\x64-windows"
+          if (-not (Test-Path (Join-Path $opensslRoot "include\openssl\opensslv.h"))) { throw "OpenSSL headers were not installed." }
+          "OPENSSL_DIR=$opensslRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "OPENSSL_LIB_DIR=$(Join-Path $opensslRoot 'lib')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "OPENSSL_INCLUDE_DIR=$(Join-Path $opensslRoot 'include')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Run client Rust tests
+        run: cargo test --manifest-path .\src-tauri\Cargo.toml
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build AlFathSmart customer EXE installer
+        run: |
+          Push-Location .\src-tauri
+          try {
+            cargo tauri build --bundles nsis
+            if ($LASTEXITCODE -ne 0) { throw "AlFathSmart EXE build failed." }
+          } finally { Pop-Location }
+
+      - name: Collect installer and checksum
+        run: |
+          $dist = ".\dist\AlFathSmart-Windows"
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          $client = Get-ChildItem ".\src-tauri\target\release\bundle\nsis" -Filter "*.exe" -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $client) { throw "Customer AlFathSmart EXE installer was not produced." }
+          Copy-Item $client.FullName (Join-Path $dist "AlFathSmart-Setup.exe") -Force
+          $hash = (Get-FileHash (Join-Path $dist "AlFathSmart-Setup.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  AlFathSmart-Setup.exe" | Set-Content (Join-Path $dist "SHA256SUMS.txt") -Encoding ASCII
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlFathSmart-Windows-${{ github.sha }}
+          path: desktop-app/AlFathSmart/dist/AlFathSmart-Windows/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish customer installer to public website Releases
+        if: startsWith(github.ref, 'refs/tags/') && env.ALFATH_PUBLIC_KEY_BASE64 != '' && env.ALFATH_PUBLIC_RELEASE_TOKEN != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: safety15mayhospital-pixel/al-fateh-smart-systems
+          token: ${{ env.ALFATH_PUBLIC_RELEASE_TOKEN }}
+          tag_name: alfathsmart-${{ github.ref_name }}
+          name: AlFathSmart ${{ github.ref_name }} — Windows Installer
+          body: |
+            إصدار الفتح سمارت الرسمي لنظام Windows 10/11 (64-bit).
+
+            - التثبيت دون اتصال بالإنترنت.
+            - تحقق من SHA-256 قبل التثبيت.
+            - لا تنشر هذا الإصدار إلا بعد نجاح اختبارات Windows النظيفة.
+          files: |
+            desktop-app/AlFathSmart/dist/AlFathSmart-Windows/AlFathSmart-Setup.exe
+            desktop-app/AlFathSmart/dist/AlFathSmart-Windows/SHA256SUMS.txt
+          draft: false
+          prerelease: false
+          make_latest: true
+) { throw "Invalid release version tag: $version" }
+          $configPath = "src-tauri/tauri.conf.json"
+          $config = Get-Content $configPath -Raw | ConvertFrom-Json
+          $config.version = $version
+          $config | ConvertTo-Json -Depth 100 | Set-Content $configPath -Encoding utf8
+          Write-Host "Building AlFathSmart version $version"
+
       - name: Install Rust stable for MSVC
         uses: dtolnay/rust-toolchain@stable
         with:
