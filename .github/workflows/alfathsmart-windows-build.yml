@@ -1,3 +1,4 @@
+# Rebuild after company release credentials were configured.
 name: AlFathSmart Windows EXE Build
 
 on:
