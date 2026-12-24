@@ -6,6 +6,7 @@ on:
     branches:
       - main
     paths:
+      - ".github/workflows/alfathsmart-windows-build.yml"
       - "desktop-app/AlFathSmart-source-v2.7.2.zip"
       - "desktop-app/AlFathSmart/**"
 
