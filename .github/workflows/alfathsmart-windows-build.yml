@@ -38,7 +38,7 @@ jobs:
       - name: Restore desktop source archive
         working-directory: ${{ github.workspace }}
         run: |
-          $sourceArchive = Join-Path $env:GITHUB_WORKSPACE "desktop-app\\AlFathSmart-source-v2.7.2.zip"
+          $sourceArchive = Join-Path $env:GITHUB_WORKSPACE "desktop-app\AlFathSmart-source-v2.7.2.zip"
           if (Test-Path $sourceArchive) {
             Expand-Archive -LiteralPath $sourceArchive -DestinationPath $env:GITHUB_WORKSPACE -Force
           }
@@ -46,20 +46,20 @@ jobs:
       - name: Apply reviewed LAN protocol hardening
         working-directory: ${{ github.workspace }}
         run: |
-          $patchPath = Join-Path $env:GITHUB_WORKSPACE "desktop-app\\patches\\lan-protocol-hardening.patch"
+          $patchPath = Join-Path $env:GITHUB_WORKSPACE "desktop-app\patches\lan-protocol-hardening.patch"
           if (-not (Test-Path $patchPath)) { throw "Reviewed LAN hardening patch is missing: $patchPath" }
           git apply --check --whitespace=error $patchPath
           if ($LASTEXITCODE -ne 0) { throw "LAN hardening patch does not match the pinned customer source archive." }
           git apply --whitespace=error $patchPath
           if ($LASTEXITCODE -ne 0) { throw "Failed to apply LAN hardening patch." }
-          $lanPath = Join-Path $env:GITHUB_WORKSPACE "desktop-app\\AlFathSmart\\src-tauri\\src\\lan.rs"
+          $lanPath = Join-Path $env:GITHUB_WORKSPACE "desktop-app\AlFathSmart\src-tauri\src\lan.rs"
           if (-not (Select-String -Path $lanPath -SimpleMatch "ALFATH-LAN-SYNC-V1" -Quiet)) {
             throw "LAN hardening patch verification failed."
           }
 
       - name: Apply updater Rust compile fixes
         run: |
-          $updaterPath = Join-Path (Get-Location) "src-tauri\\src\\updater.rs"
+          $updaterPath = Join-Path (Get-Location) "src-tauri\src\updater.rs"
           if (-not (Test-Path $updaterPath)) { throw "Updater source file is missing: $updaterPath" }
           $source = [IO.File]::ReadAllText($updaterPath)
           $readOld = ".read(&buf)"
@@ -73,7 +73,7 @@ jobs:
           if (-not $source.Contains($readNew) -or -not $source.Contains($backupNew)) { throw "Updater compile fixes could not be verified." }
 
           # Keep the LAN auth/idempotency test independent of a stale hard-coded 2024 timestamp.
-          $lanPath = Join-Path (Get-Location) "src-tauri\\src\\lan.rs"
+          $lanPath = Join-Path (Get-Location) "src-tauri\src\lan.rs"
           if (-not (Test-Path $lanPath)) { throw "LAN source file is missing: $lanPath" }
           $lanSource = [IO.File]::ReadAllText($lanPath)
           $oldTimestamp = "1734950400"
@@ -108,7 +108,7 @@ jobs:
         run: |
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y --no-progress }
           $programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
-          $nsis = @((Join-Path $programFilesX86 "NSIS\\makensis.exe"), (Join-Path $env:ProgramFiles "NSIS\\makensis.exe")) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $nsis = @((Join-Path $programFilesX86 "NSIS\makensis.exe"), (Join-Path $env:ProgramFiles "NSIS\makensis.exe")) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $nsis) {
             $nsisCommand = Get-Command makensis -ErrorAction SilentlyContinue
             if (-not $nsisCommand) { throw "NSIS makensis.exe was not found after installation." }
@@ -125,7 +125,7 @@ jobs:
             if ($publicBytes.Length -ne 32) { throw "The Ed25519 public key must decode to exactly 32 bytes." }
             $file = "src-tauri/src/licensing.rs"
             $source = [IO.File]::ReadAllText((Join-Path (Get-Location) $file))
-            $pattern = 'PUBLIC_KEY_BASE64:\\s*&str\\s*=\\s*"([^"]+)"'
+            $pattern = 'PUBLIC_KEY_BASE64:\s*&str\s*=\s*"([^"]+)"'
             if (-not [regex]::IsMatch($source, $pattern)) { throw "PUBLIC_KEY_BASE64 constant was not found." }
             $replacement = 'PUBLIC_KEY_BASE64: &str = "' + $publicKey + '"'
             $source = [regex]::Replace($source, $pattern, $replacement, 1)
@@ -141,31 +141,31 @@ jobs:
           }
 
       - name: Verify offline UI and installer configuration
-        run: .\\verify-offline.ps1
+        run: .\verify-offline.ps1
 
       - name: Install OpenSSL for SQLCipher
         run: |
           $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
-          if ([string]::IsNullOrWhiteSpace($vcpkgRoot)) { $vcpkgRoot = "C:\\vcpkg" }
+          if ([string]::IsNullOrWhiteSpace($vcpkgRoot)) { $vcpkgRoot = "C:\vcpkg" }
           $vcpkgExe = Join-Path $vcpkgRoot "vcpkg.exe"
           if (-not (Test-Path $vcpkgExe)) { throw "vcpkg was not found at $vcpkgExe." }
           & $vcpkgExe install openssl:x64-windows
           if ($LASTEXITCODE -ne 0) { throw "OpenSSL installation through vcpkg failed." }
-          $opensslRoot = Join-Path $vcpkgRoot "installed\\x64-windows"
-          if (-not (Test-Path (Join-Path $opensslRoot "include\\openssl\\opensslv.h"))) { throw "OpenSSL headers were not installed." }
+          $opensslRoot = Join-Path $vcpkgRoot "installed\x64-windows"
+          if (-not (Test-Path (Join-Path $opensslRoot "include\openssl\opensslv.h"))) { throw "OpenSSL headers were not installed." }
           "OPENSSL_DIR=$opensslRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "OPENSSL_LIB_DIR=$(Join-Path $opensslRoot 'lib')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "OPENSSL_INCLUDE_DIR=$(Join-Path $opensslRoot 'include')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Run client Rust tests
-        run: cargo test --manifest-path .\\src-tauri\\Cargo.toml
+        run: cargo test --manifest-path .\src-tauri\Cargo.toml
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
       - name: Build AlFathSmart customer EXE installer
         run: |
-          Push-Location .\\src-tauri
+          Push-Location .\src-tauri
           try {
             cargo tauri build --bundles nsis
             if ($LASTEXITCODE -ne 0) { throw "AlFathSmart EXE build failed." }
@@ -173,9 +173,9 @@ jobs:
 
       - name: Collect installer and checksum
         run: |
-          $dist = ".\\dist\\AlFathSmart-Windows"
+          $dist = ".\dist\AlFathSmart-Windows"
           New-Item -ItemType Directory -Force $dist | Out-Null
-          $client = Get-ChildItem ".\\src-tauri\\target\\release\\bundle\\nsis" -Filter "*.exe" -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $client = Get-ChildItem ".\src-tauri\target\release\bundle\nsis" -Filter "*.exe" -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $client) { throw "Customer AlFathSmart EXE installer was not produced." }
           Copy-Item $client.FullName (Join-Path $dist "AlFathSmart-Setup.exe") -Force
           $hash = (Get-FileHash (Join-Path $dist "AlFathSmart-Setup.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
