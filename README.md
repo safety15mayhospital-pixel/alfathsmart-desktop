@@ -24,3 +24,25 @@ The current workflow does **not** create a GitHub Release from version tags and 
 
 If `ALFATH_PUBLIC_KEY_BASE64` is absent, the log marks the output as **TEST BUILD ONLY**; customer licenses will not activate. If `ALFATH_UPDATE_MANIFEST_URL` is absent, automatic updates are not configured. Do not publish the test artifact to customers.
 
+## Application feature status (source review)
+
+The following describes the customer source package currently stored in this repository; it is not a claim that every feature has passed end-to-end Windows testing.
+
+| Area | Current implementation |
+|---|---|
+| Local persistence | Tauri/Rust stores the application snapshot in SQLCipher. Windows database-key protection uses DPAPI. |
+| Encrypted backup | SQLCipher password-protected backup and restore commands are present. |
+| Mobile report export | Creates a separate JSON report beside the encrypted database backup. The JSON report is **not encrypted**; the UI warns users to keep it in private, access-controlled storage. |
+| LAN | Device mode, server IP, and port are saved as settings. The source contains packet authentication/idempotency validation helpers and unit tests, but no active LAN listener, TLS transport, persistent replay store, or database sync integration. LAN is **not implemented for production use**. |
+| Licensing | The Windows client verifies vendor-signed Ed25519 license tokens. A real vendor public key is required; never upload the signing private key. |
+| Updates | The client verifies signed update manifests and package hashes. Automatic updates require a real HTTPS manifest endpoint. |
+| License Center | The source package contains a License Center UI/configuration folder, but the current Windows build workflow does not build a License Center executable. |
+
+### Required before customer rollout
+
+1. Configure and validate the real vendor Ed25519 public key and HTTPS update manifest URL.
+2. Build and test the License Center as a separate internal application before promising an installer for it.
+3. Implement LAN transport end to end: authenticated TLS, device enrollment/secret rotation, durable idempotency/replay protection, payload schema validation, and transactional database application. Keep LAN mode disabled until those tests pass.
+4. Test installation, first run, database creation, backup/restore, update rollback, and license activation on a clean Windows machine.
+5. Treat exported mobile JSON reports as sensitive business data; do not upload them to public or shared storage.
+
