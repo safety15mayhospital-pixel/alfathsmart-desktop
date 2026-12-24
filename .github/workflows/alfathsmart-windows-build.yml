@@ -10,7 +10,7 @@ on:
       - "desktop-app/AlFathSmart/**"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   # Give each commit its own slot so a stale build cannot block a corrected build.
