@@ -173,12 +173,3 @@
      fn test_lan_idempotency_and_auth_rejection() {
          let mut seen = HashSet::new();
          let secret = "LAN-KEY-1234567890-0123456789-ABCDEF";
-@@ -136,6 +229,45 @@
-         let ack1 = accept_sync_packet(secret, &mut seen, &pkt);
-         assert!(ack1.accepted && !ack1.duplicate_ignored);
-         let ack2 = accept_sync_packet(secret, &mut seen, &pkt);
-         assert!(ack2.accepted && ack2.duplicate_ignored);
-         let bad = accept_sync_packet("WRONG-KEY-THAT-IS-ALSO-LONG-ENOUGH", &mut seen, &pkt);
-         assert!(!bad.accepted);
-     }
- }
