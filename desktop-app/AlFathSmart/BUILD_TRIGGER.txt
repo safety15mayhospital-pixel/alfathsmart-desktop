@@ -1,0 +1,2 @@
+Trigger Windows customer build for AlFathSmart v2.7.2.
+Source archive: desktop-app/AlFathSmart-source-v2.7.2.zip
