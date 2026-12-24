@@ -1,1 +1,1 @@
-Trigger Windows build after configuring OpenSSL for SQLCipher and isolating runs per commit.
+Trigger corrected Windows build with normalized OpenSSL paths.
