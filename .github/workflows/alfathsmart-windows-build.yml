@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
     paths:
       - ".github/workflows/alfathsmart-windows-build.yml"
       - "desktop-app/AlFathSmart-source-v2.7.2.zip"
@@ -30,6 +32,7 @@ jobs:
     env:
       ALFATH_PUBLIC_KEY_BASE64: ${{ vars.ALFATH_PUBLIC_KEY_BASE64 }}
       ALFATH_UPDATE_MANIFEST_URL: ${{ vars.ALFATH_UPDATE_MANIFEST_URL }}
+      ALFATH_PUBLIC_RELEASE_TOKEN: ${{ secrets.ALFATH_PUBLIC_RELEASE_TOKEN }}
 
     steps:
       - name: Checkout private source
@@ -192,3 +195,24 @@ jobs:
           path: desktop-app/AlFathSmart/dist/AlFathSmart-Windows/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish customer installer to public website Releases
+        if: startsWith(github.ref, 'refs/tags/') && env.ALFATH_PUBLIC_KEY_BASE64 != '' && env.ALFATH_PUBLIC_RELEASE_TOKEN != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: safety15mayhospital-pixel/al-fateh-smart-systems
+          token: ${{ env.ALFATH_PUBLIC_RELEASE_TOKEN }}
+          tag_name: alfathsmart-${{ github.ref_name }}
+          name: AlFathSmart ${{ github.ref_name }} — Windows Installer
+          body: |
+            إصدار الفتح سمارت الرسمي لنظام Windows 10/11 (64-bit).
+
+            - التثبيت دون اتصال بالإنترنت.
+            - تحقق من SHA-256 قبل التثبيت.
+            - لا تنشر هذا الإصدار إلا بعد نجاح اختبارات Windows النظيفة.
+          files: |
+            desktop-app/AlFathSmart/dist/AlFathSmart-Windows/AlFathSmart-Setup.exe
+            desktop-app/AlFathSmart/dist/AlFathSmart-Windows/SHA256SUMS.txt
+          draft: false
+          prerelease: false
+          make_latest: true
