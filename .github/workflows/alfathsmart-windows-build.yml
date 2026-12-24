@@ -98,6 +98,20 @@ jobs:
       - name: Verify offline UI and installer configuration
         run: .\verify-offline.ps1
 
+      - name: Install OpenSSL for SQLCipher
+        run: |
+          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          if ([string]::IsNullOrWhiteSpace($vcpkgRoot)) { $vcpkgRoot = "C:\\vcpkg" }
+          $vcpkgExe = Join-Path $vcpkgRoot "vcpkg.exe"
+          if (-not (Test-Path $vcpkgExe)) { throw "vcpkg was not found at $vcpkgExe." }
+          & $vcpkgExe install openssl:x64-windows
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL installation through vcpkg failed." }
+          $opensslRoot = Join-Path $vcpkgRoot "installed\\x64-windows"
+          if (-not (Test-Path (Join-Path $opensslRoot "include\\openssl\\opensslv.h"))) { throw "OpenSSL headers were not installed." }
+          "OPENSSL_DIR=$opensslRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "OPENSSL_LIB_DIR=$(Join-Path $opensslRoot 'lib')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "OPENSSL_INCLUDE_DIR=$(Join-Path $opensslRoot 'include')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Run client Rust tests
         run: cargo test --manifest-path .\src-tauri\Cargo.toml
 
