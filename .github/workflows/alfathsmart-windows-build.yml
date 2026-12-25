@@ -50,7 +50,7 @@ jobs:
           }
 
       - name: Add customer device fingerprint copy action
-        working-directory: ../..
+        working-directory: .
         run: |
           $uiPath = Join-Path (Get-Location) "desktop-app\AlFathSmart\ui\index.html"
           if (-not (Test-Path $uiPath)) { throw "Customer UI is missing: $uiPath" }
