@@ -552,6 +552,37 @@ mod tests {
     }
 
     #[test]
+    fn customer_license_token_contains_a_verifiable_ed25519_signature() {
+        use ed25519_dalek::Verifier;
+
+        let signing_key = SigningKey::from_bytes(&[7u8; 32]);
+        let payload = LicensePayload {
+            schema: 1,
+            product: PRODUCT_ID.into(),
+            license_id: "MZN-1700000000-AABBCCDDEEFF".into(),
+            hwid: "EG-HW-0123456789ABCDEF0123456789ABCDEF".into(),
+            issued_at: 1_700_000_000,
+            expires_at: Some(1_700_086_400),
+            tier: "business".into(),
+        };
+
+        let token = sign_envelope_token(&signing_key, &payload).unwrap();
+        let parts: Vec<&str> = token.split('.').collect();
+        assert_eq!(parts.len(), 2, "customer token must contain payload.signature");
+
+        let payload_bytes = B64.decode(parts[0]).unwrap();
+        let signature_bytes = B64.decode(parts[1]).unwrap();
+        let signature_array: [u8; 64] = signature_bytes.as_slice().try_into().unwrap();
+        let signature = ed25519_dalek::Signature::from_bytes(&signature_array);
+        signing_key.verifying_key().verify(&payload_bytes, &signature).unwrap();
+
+        let decoded: serde_json::Value = serde_json::from_slice(&payload_bytes).unwrap();
+        assert_eq!(decoded["product"], PRODUCT_ID);
+        assert_eq!(decoded["hwid"], "EG-HW-0123456789ABCDEF0123456789ABCDEF");
+        assert_eq!(decoded["tier"], "business");
+    }
+
+    #[test]
     fn update_version_parser_requires_three_numeric_components() {
         assert!(valid_version("2.7.2"));
         assert!(valid_version("2.7.2-rc.1"));
