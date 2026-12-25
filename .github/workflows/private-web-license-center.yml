@@ -44,4 +44,4 @@ jobs:
       - name: Run tests
         run: cargo test
       - name: Build release service
-        run: cargo build --release --locked
+        run: cargo build --release
