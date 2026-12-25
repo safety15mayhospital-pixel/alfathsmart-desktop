@@ -15,6 +15,7 @@ on:
     branches:
       - main
       - 'v2.7.2-rc.1'
+      - 'fix/client-device-license-issuance'
     tags:
       - 'v*'
     paths:
