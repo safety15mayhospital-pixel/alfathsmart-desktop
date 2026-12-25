@@ -1,0 +1,60 @@
+services:
+  license-center:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      BIND_ADDRESS: "0.0.0.0:8080"
+      LICENSE_CENTER_DB_PATH: "/data/licenses.sqlite3"
+      LICENSE_CENTER_PUBLIC_URL: "https://${LICENSE_CENTER_DOMAIN:?Set LICENSE_CENTER_DOMAIN in .env}"
+      LICENSE_SIGNING_SEED_FILE: "/run/secrets/license_signing_seed"
+      LICENSE_PUBLIC_KEY_FILE: "/run/secrets/license_public_key"
+      LICENSE_CENTER_ADMIN_PASSWORD_HASH_FILE: "/run/secrets/admin_password_hash"
+      LICENSE_CENTER_SESSION_KEY_FILE: "/run/secrets/session_key"
+    secrets:
+      - license_signing_seed
+      - license_public_key
+      - admin_password_hash
+      - session_key
+    volumes:
+      - license_data:/data
+    networks:
+      - private-backend
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      LICENSE_CENTER_DOMAIN: "${LICENSE_CENTER_DOMAIN:?Set LICENSE_CENTER_DOMAIN in .env}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - license-center
+    networks:
+      - private-backend
+
+secrets:
+  license_signing_seed:
+    file: ./secrets/license_signing_seed
+  license_public_key:
+    file: ./secrets/license_public_key
+  admin_password_hash:
+    file: ./secrets/admin_password_hash
+  session_key:
+    file: ./secrets/session_key
+
+volumes:
+  license_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  private-backend:
+    driver: bridge
