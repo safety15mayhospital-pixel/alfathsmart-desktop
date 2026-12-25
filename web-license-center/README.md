@@ -79,7 +79,7 @@ From this directory, run:
 
 ```sh
 cargo fmt --all -- --check
-cargo test --locked
+cargo test
 cargo build --release --locked
 ```
 
