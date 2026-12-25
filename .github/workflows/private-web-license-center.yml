@@ -44,6 +44,10 @@ jobs:
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
+          mkdir -p secrets
+          for name in license_signing_seed license_public_key admin_password_hash session_key; do
+            : > "secrets/$name"
+          done
           docker compose config --quiet
       - name: Build deployment container
         run: docker build --tag alfathsmart-license-center:ci .
