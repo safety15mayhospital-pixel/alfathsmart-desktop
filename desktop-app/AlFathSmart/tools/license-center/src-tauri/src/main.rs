@@ -74,7 +74,6 @@ struct SignedEnvelope {
 }
 
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 struct UpdateManifestPayload {
     schema: u32,
     kind: String,
@@ -91,7 +90,6 @@ struct UpdateManifestPayload {
 }
 
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 struct RevocationListPayload {
     schema: u32,
     kind: String,
