@@ -41,3 +41,9 @@ jobs:
         run: cargo test
       - name: Build release service
         run: cargo build --release
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Build deployment container
+        run: docker build --tag alfathsmart-license-center:ci .
