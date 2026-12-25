@@ -10,5 +10,5 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "alfathsmart-license-center"
-database_id = "00000000-0000-4000-8000-000000000000"
+database_id = "f27ad550-7787-4a22-89fa-d4a5ab513d8d"
 migrations_dir = "migrations"
