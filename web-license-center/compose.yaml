@@ -27,6 +27,7 @@ services:
     restart: unless-stopped
     environment:
       LICENSE_CENTER_DOMAIN: "${LICENSE_CENTER_DOMAIN:?Set LICENSE_CENTER_DOMAIN in .env}"
+      ACME_EMAIL: "${ACME_EMAIL:?Set ACME_EMAIL in .env}"
     ports:
       - "80:80"
       - "443:443"
