@@ -504,6 +504,54 @@ mod tests {
     }
 
     #[test]
+    fn signed_envelope_uses_the_camel_case_client_wrapper() {
+        let value = serde_json::to_value(SignedEnvelope {
+            payload_b64: "cGF5bG9hZA==".into(),
+            signature_b64: "c2lnbmF0dXJl".into(),
+            algorithm: "Ed25519".into(),
+            product: PRODUCT_ID.into(),
+        }).unwrap();
+        assert!(value.get("payloadB64").is_some());
+        assert!(value.get("signatureB64").is_some());
+        assert!(value.get("payload_b64").is_none());
+    }
+
+    #[test]
+    fn signed_update_and_revocation_payloads_use_the_clients_snake_case_schema() {
+        let update = UpdateManifestPayload {
+            schema: 1,
+            kind: "update_manifest".into(),
+            product: PRODUCT_ID.into(),
+            channel: "general".into(),
+            version: "2.7.2".into(),
+            min_supported_version: None,
+            mandatory: false,
+            issued_at: 1_700_000_000,
+            notes: "test".into(),
+            target_hwids: Vec::new(),
+            download_url: "https://example.invalid/AlFathSmart-Setup.exe".into(),
+            sha256: "a".repeat(64),
+        };
+        let update_json = serde_json::to_value(update).unwrap();
+        assert!(update_json.get("min_supported_version").is_some());
+        assert!(update_json.get("target_hwids").is_some());
+        assert!(update_json.get("minSupportedVersion").is_none());
+
+        let revocations = RevocationListPayload {
+            schema: 1,
+            kind: "revocation_list".into(),
+            product: PRODUCT_ID.into(),
+            issued_at: 1_700_000_000,
+            revoked_license_ids: vec!["MZN-1700000000-AABBCCDDEEFF".into()],
+            reason: "test".into(),
+        };
+        let revocations_json = serde_json::to_value(revocations).unwrap();
+        assert!(revocations_json.get("issued_at").is_some());
+        assert!(revocations_json.get("revoked_license_ids").is_some());
+        assert!(revocations_json.get("revokedLicenseIds").is_none());
+    }
+
+    #[test]
     fn update_version_parser_requires_three_numeric_components() {
         assert!(valid_version("2.7.2"));
         assert!(valid_version("2.7.2-rc.1"));
