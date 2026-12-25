@@ -163,7 +163,7 @@ jobs:
           "ALFATH_UPDATE_MANIFEST_URL=$manifestUrl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Validate signed-release prerequisites
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/test-release/')
         run: |
           if ([string]::IsNullOrWhiteSpace("$env:ALFATH_PUBLIC_KEY_BASE64".Trim())) { throw "A release requires ALFATH_PUBLIC_KEY_BASE64." }
           if ([string]::IsNullOrWhiteSpace("$env:ALFATH_PUBLIC_RELEASE_TOKEN".Trim())) { throw "A release requires ALFATH_PUBLIC_RELEASE_TOKEN." }
@@ -211,7 +211,7 @@ jobs:
           "$hash  AlFathSmart-Setup.exe" | Set-Content (Join-Path $dist "SHA256SUMS.txt") -Encoding ASCII
 
       - name: Create vendor-signed update manifest
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/test-release/')
         run: |
           python -m pip install --disable-pip-version-check pynacl
           @'
