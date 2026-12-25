@@ -3,10 +3,19 @@ name: AlFathSmart Windows EXE Build
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/alfathsmart-windows-build.yml"
+      - "desktop-app/AlFathSmart-source-v2.7.2.zip"
+      - "desktop-app/AlFathSmart/**"
+      - "desktop-app/patches/**"
   push:
     branches:
       - main
       - 'v2.7.2-rc.1'
+      - 'fix/client-device-license-issuance'
     tags:
       - 'v*'
     paths:
@@ -48,6 +57,59 @@ jobs:
           if (Test-Path $sourceArchive) {
             Expand-Archive -LiteralPath $sourceArchive -DestinationPath $env:GITHUB_WORKSPACE -Force
           }
+
+      - name: Add customer device fingerprint copy action
+        working-directory: .
+        run: |
+          $uiPath = Join-Path (Get-Location) "desktop-app\AlFathSmart\ui\index.html"
+          if (-not (Test-Path $uiPath)) { throw "Customer UI is missing: $uiPath" }
+          $ui = [IO.File]::ReadAllText($uiPath)
+          $hwidAnchor = '<div class="font-mono font-extrabold text-blue-900 text-sm">${state.settings.hwid}</div>'
+          if ([regex]::Matches($ui, [regex]::Escape($hwidAnchor)).Count -ne 1) {
+            throw "Expected exactly one customer Hardware ID display before adding the copy action."
+          }
+          $copyButton = $hwidAnchor + [Environment]::NewLine + '            <button type="button" onclick="copyCustomerDeviceHwid()" class="mt-2 px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">نسخ بصمة الجهاز لإرسالها لمركز التفعيل</button>'
+          $ui = $ui.Replace($hwidAnchor, $copyButton)
+
+          $functionAnchor = "async function verifyLicenseDemo() {"
+          if ([regex]::Matches($ui, [regex]::Escape($functionAnchor)).Count -ne 1) {
+            throw "Customer license activation function anchor is missing or ambiguous."
+          }
+          $function = @'
+async function copyCustomerDeviceHwid() {
+  const invoke = getNativeInvoke();
+  if (typeof invoke !== 'function' || !isNativeDesktop()) {
+    showToast('نسخ بصمة العميل متاح من نسخة Windows المثبتة فقط.', 'warning');
+    return;
+  }
+  try {
+    const hwid = String(await invoke('get_hardware_id') || '').trim().toUpperCase();
+    if (!/^EG-HW-[0-9A-F]{32}$/.test(hwid)) {
+      throw new Error('صيغة بصمة الجهاز غير صحيحة.');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(hwid);
+    } else {
+      const fallback = document.createElement('textarea');
+      fallback.value = hwid;
+      fallback.style.position = 'fixed';
+      fallback.style.opacity = '0';
+      document.body.appendChild(fallback);
+      fallback.select();
+      const copied = document.execCommand('copy');
+      fallback.remove();
+      if (!copied) throw new Error('تعذر نسخ البصمة تلقائيًا؛ انسخها يدويًا من الشاشة.');
+    }
+    showToast('تم نسخ بصمة جهاز العميل. أرسلها للشركة لإصدار ترخيص مرتبط بهذا الجهاز.', 'success');
+  } catch (error) {
+    showToast('تعذر نسخ بصمة الجهاز: ' + String(error?.message || error), 'warning');
+  }
+}
+
+'@
+          $ui = $ui.Replace($functionAnchor, $function + $functionAnchor)
+          [IO.File]::WriteAllText($uiPath, $ui, [Text.UTF8Encoding]::new($false))
+          if (-not $ui.Contains("copyCustomerDeviceHwid")) { throw "Customer HWID copy action verification failed." }
 
       - name: Apply reviewed LAN protocol hardening
         working-directory: ${{ github.workspace }}

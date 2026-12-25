@@ -1,0 +1,137 @@
+name: AlFathSmart License Center Windows Build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/alfathsmart-license-center-build.yml"
+      - "desktop-app/AlFathSmart-source-v2.7.2.zip"
+      - "desktop-app/AlFathSmart/tools/license-center/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/alfathsmart-license-center-build.yml"
+      - "desktop-app/AlFathSmart-source-v2.7.2.zip"
+      - "desktop-app/AlFathSmart/tools/license-center/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alfathsmart-license-center-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build-license-center:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+
+      - name: Restore customer source archive
+        run: |
+          $archive = Join-Path $env:GITHUB_WORKSPACE "desktop-app\AlFathSmart-source-v2.7.2.zip"
+          if (-not (Test-Path $archive)) { throw "Pinned AlFathSmart source archive is missing: $archive" }
+          Expand-Archive -LiteralPath $archive -DestinationPath $env:GITHUB_WORKSPACE -Force
+
+      - name: Validate License Center source and restore app icons
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE "desktop-app\AlFathSmart"
+          $center = Join-Path $root "tools\license-center\src-tauri"
+          $ui = Join-Path $root "tools\license-center\ui\index.html"
+          $clientIcons = Join-Path $root "src-tauri\icons"
+          $centerIcons = Join-Path $center "icons"
+          foreach ($path in @((Join-Path $center "Cargo.toml"), (Join-Path $center "build.rs"), (Join-Path $center "src\main.rs"), (Join-Path $center "tauri.conf.json"), $ui)) {
+            if (-not (Test-Path $path)) { throw "License Center source is incomplete: $path" }
+          }
+          if (-not (Test-Path (Join-Path $clientIcons "icon.ico"))) { throw "Customer app icon source is missing." }
+          New-Item -ItemType Directory -Force $centerIcons | Out-Null
+          Copy-Item (Join-Path $clientIcons "*") $centerIcons -Recurse -Force
+          Write-Host "License Center backend, UI, and Windows icons are present."
+
+      - name: Install Rust stable for MSVC
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache License Center Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            desktop-app/AlFathSmart/tools/license-center/src-tauri -> target
+
+      - name: Install NSIS
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+          }
+
+          # Chocolatey installs NSIS, but the current PowerShell process may not
+          # inherit the PATH updates from the installer.
+          $nsisCandidates = @()
+          $programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
+          if (-not [string]::IsNullOrWhiteSpace($programFilesX86)) {
+            $nsisCandidates += Join-Path $programFilesX86 "NSIS\makensis.exe"
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+            $nsisCandidates += Join-Path $env:ProgramFiles "NSIS\makensis.exe"
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:ChocolateyInstall)) {
+            $nsisCandidates += Join-Path $env:ChocolateyInstall "lib\nsis.install\tools\makensis.exe"
+          }
+
+          $nsisPath = $nsisCandidates |
+            Where-Object { Test-Path $_ -PathType Leaf } |
+            Select-Object -First 1
+          if (-not $nsisPath) {
+            $nsisCommand = Get-Command makensis -ErrorAction SilentlyContinue
+            if ($nsisCommand) { $nsisPath = $nsisCommand.Source }
+          }
+          if (-not $nsisPath) { throw "NSIS was installed but makensis.exe was not found in the expected locations." }
+
+          $nsisDirectory = Split-Path -Parent $nsisPath
+          $nsisDirectory | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $env:PATH = "$nsisDirectory;$env:PATH"
+          & $nsisPath /VERSION
+          if ($LASTEXITCODE -ne 0) { throw "NSIS makensis.exe could not run." }
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Run License Center Rust tests
+        working-directory: desktop-app/AlFathSmart/tools/license-center/src-tauri
+        run: cargo test
+
+      - name: Build internal License Center installer
+        working-directory: desktop-app/AlFathSmart/tools/license-center/src-tauri
+        run: |
+          cargo tauri build --bundles nsis
+          if ($LASTEXITCODE -ne 0) { throw "AlFathSmart License Center build failed." }
+
+      - name: Collect internal installer and checksum
+        run: |
+          $bundle = Join-Path $env:GITHUB_WORKSPACE "desktop-app\AlFathSmart\tools\license-center\src-tauri\target\release\bundle\nsis"
+          $exe = Get-ChildItem $bundle -Filter "*.exe" -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $exe) { throw "License Center NSIS installer was not produced." }
+          $dist = Join-Path $env:GITHUB_WORKSPACE "dist\AlFathSmart-License-Center"
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          $destination = Join-Path $dist "AlFathSmart-License-Center-Setup.exe"
+          Copy-Item $exe.FullName $destination -Force
+          $hash = (Get-FileHash $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  AlFathSmart-License-Center-Setup.exe" |
+            Set-Content (Join-Path $dist "SHA256SUMS.txt") -Encoding ASCII
+
+      - name: Upload internal License Center artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlFathSmart-License-Center-Windows-${{ github.sha }}
+          path: dist/AlFathSmart-License-Center/*
+          if-no-files-found: error
+          retention-days: 30
