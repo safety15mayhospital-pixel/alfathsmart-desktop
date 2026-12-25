@@ -1,0 +1,11 @@
+{
+  email {$ACME_EMAIL}
+}
+
+{$LICENSE_CENTER_DOMAIN} {
+  encode zstd gzip
+  header {
+    Strict-Transport-Security "max-age=31536000"
+  }
+  reverse_proxy license-center:8080
+}

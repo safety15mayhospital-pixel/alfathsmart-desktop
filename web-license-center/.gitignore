@@ -1,0 +1,8 @@
+# Private deployment secrets and local database
+.env
+secrets/*
+!secrets/.gitkeep
+data/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal

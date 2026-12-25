@@ -1,0 +1,32 @@
+[package]
+name = "alfathsmart-private-license-center"
+version = "1.0.0"
+edition = "2021"
+description = "Private browser-based AlFathSmart license issuer"
+
+[[bin]]
+name = "license-center-web"
+path = "src/main.rs"
+
+[dependencies]
+argon2 = "0.5"
+axum = "0.8"
+base64 = "0.22"
+ed25519-dalek = "2.2"
+hex = "0.4"
+hmac = "0.12"
+rand = "0.8"
+rpassword = "7"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower-http = { version = "0.6", features = ["fs", "trace", "set-header"] }
+zeroize = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
