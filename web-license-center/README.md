@@ -52,6 +52,7 @@ You need a Linux VPS with Docker Engine and the Docker Compose plugin, a domain/
    docker run --rm -it --entrypoint /usr/local/bin/license-center-web alfathsmart-license-center:local hash-password > secrets/admin_password_hash
    openssl rand -base64 48 > secrets/session_key
    chmod 600 secrets/*
+   chown 10001:10001 secrets/*
    ```
 
 5. Verify that `secrets/license_public_key` exactly matches the public key embedded in the customer AlFathSmart build. Do not start the service with a mismatched key.
@@ -80,7 +81,7 @@ From this directory, run:
 ```sh
 cargo fmt --all -- --check
 cargo test
-cargo build --release --locked
+cargo build --release
 ```
 
 The Linux CI workflow runs these checks on pull requests and pushes to the feature branch.
