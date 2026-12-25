@@ -1,0 +1,14 @@
+name = "alfathsmart-private-license-center"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+[assets]
+directory = "../web"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "alfathsmart-license-center"
+database_id = "9c2c4bf3-1fc2-4b0f-8ec2-fdc9bde2c105"
+migrations_dir = "migrations"
