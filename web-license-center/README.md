@@ -84,4 +84,4 @@ cargo test
 cargo build --release
 ```
 
-The Linux CI workflow runs the Rust tests and optimized release build on pushes to the feature branch.
+The Linux CI workflow runs Rust tests, the optimized release build, Docker Compose configuration validation, and a deployment-container build on pushes to the feature branch.
