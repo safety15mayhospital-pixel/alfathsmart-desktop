@@ -3,7 +3,7 @@ use argon2::{
     Argon2,
 };
 use axum::{
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -495,6 +495,15 @@ async fn main() {
         .route("/api/status", get(status))
         .route("/api/licenses", get(list_licenses).post(issue_license))
         .fallback_service(ServeDir::new("web").append_index_html_on_directories(true))
+        .layer(DefaultBodyLimit::max(16 * 1024))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            HeaderName::from_static("cache-control"),
+            HeaderValue::from_static("no-store"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            HeaderName::from_static("permissions-policy"),
+            HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+        ))
         .layer(SetResponseHeaderLayer::if_not_present(
             HeaderName::from_static("x-content-type-options"),
             HeaderValue::from_static("nosniff"),
@@ -573,6 +582,42 @@ mod tests {
         assert_eq!(json["tier"], "business");
         assert_eq!(json["schema"], 1);
         assert!(json.get("customer_name").is_none());
+    }
+
+    #[test]
+    fn session_cookie_is_signed_and_rejects_modified_values() {
+        let signing_key = SigningKey::from_bytes(&[7u8; 32]);
+        let db = Connection::open_in_memory().unwrap();
+        let state = AppState {
+            signing_key: Arc::new(signing_key),
+            public_key_b64: Arc::new(String::new()),
+            admin_password_hash: Arc::new(String::new()),
+            session_secret: Arc::new(vec![42u8; 32]),
+            public_url: Arc::new("https://licenses.example.com".into()),
+            db: Arc::new(Mutex::new(db)),
+            failed_logins: Arc::new(Mutex::new(VecDeque::new())),
+        };
+
+        let cookie = make_session_cookie(&state).unwrap();
+        assert!(cookie.contains("HttpOnly"));
+        assert!(cookie.contains("Secure"));
+        assert!(cookie.contains("SameSite=Strict"));
+
+        let cookie_pair = cookie.split(';').next().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, HeaderValue::from_str(cookie_pair).unwrap());
+        assert!(valid_session(&headers, &state));
+
+        let mut parts = cookie_pair.splitn(2, '=');
+        let name = parts.next().unwrap();
+        let value = parts.next().unwrap();
+        let mut tampered = value.to_string();
+        tampered.push('x');
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_str(&format!("{name}={tampered}")).unwrap(),
+        );
+        assert!(!valid_session(&headers, &state));
     }
 
     #[test]
