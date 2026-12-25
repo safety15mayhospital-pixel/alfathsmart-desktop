@@ -294,5 +294,6 @@ jobs:
             desktop-app/AlFathSmart/dist/AlFathSmart-Windows/SHA256SUMS.txt
             desktop-app/AlFathSmart/dist/AlFathSmart-Windows/AlFathSmart-update.json
           draft: false
-          prerelease: false
-          make_latest: true
+          # Release candidates must never replace the stable Latest release.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
