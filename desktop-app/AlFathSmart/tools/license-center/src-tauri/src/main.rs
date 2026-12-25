@@ -193,7 +193,7 @@ fn load_history(dir: &PathBuf) -> Result<Vec<HistoryRow>, String> {
 }
 
 fn validate_hwid(hwid: &str) -> bool {
-    hwid.len() == 39
+    hwid.len() == 38
         && hwid.starts_with("EG-HW-")
         && hwid[6..].bytes().all(|byte| byte.is_ascii_hexdigit())
 }
