@@ -4,7 +4,7 @@ use argon2::{
 };
 use axum::{
     extract::State,
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
@@ -123,7 +123,7 @@ fn load_state() -> Result<AppState, String> {
         .trim_end_matches('/')
         .to_string();
 
-    if !public_url.starts_with("https://") || public_url.contains(['?', '#']) {
+    if !public_url.starts_with("https://") || public_url.contains('?') || public_url.contains('#') {
         return Err("LICENSE_CENTER_PUBLIC_URL must be an HTTPS origin.".into());
     }
 
@@ -489,19 +489,19 @@ async fn main() {
         .route("/api/licenses", get(list_licenses).post(issue_license))
         .fallback_service(ServeDir::new("web").append_index_html_on_directories(true))
         .layer(SetResponseHeaderLayer::if_not_present(
-            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderName::from_static("x-content-type-options"),
             HeaderValue::from_static("nosniff"),
         ))
         .layer(SetResponseHeaderLayer::if_not_present(
-            header::REFERRER_POLICY,
+            HeaderName::from_static("referrer-policy"),
             HeaderValue::from_static("no-referrer"),
         ))
         .layer(SetResponseHeaderLayer::if_not_present(
-            header::X_FRAME_OPTIONS,
+            HeaderName::from_static("x-frame-options"),
             HeaderValue::from_static("DENY"),
         ))
         .layer(SetResponseHeaderLayer::if_not_present(
-            header::CONTENT_SECURITY_POLICY,
+            HeaderName::from_static("content-security-policy"),
             HeaderValue::from_static("default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"),
         ))
         .layer(TraceLayer::new_for_http())
