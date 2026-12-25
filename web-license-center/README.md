@@ -79,9 +79,9 @@ You need a Linux VPS with Docker Engine and the Docker Compose plugin, a domain/
 From this directory, run:
 
 ```sh
-cargo fmt --all -- --check
+cargo fmt --all
 cargo test
 cargo build --release
 ```
 
-The Linux CI workflow runs these checks on pull requests and pushes to the feature branch.
+The Linux CI workflow runs the Rust tests and optimized release build on pushes to the feature branch.
