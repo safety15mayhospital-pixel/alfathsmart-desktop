@@ -98,6 +98,7 @@ async function enterDashboard() {
     showDashboard();
     await loadHistory();
   } catch (error) {
+    showLogin();
     if (error.message && !error.message.includes("يلزم تسجيل الدخول") && !error.message.includes("انتهت الجلسة")) {
       showToast(error.message);
     }
