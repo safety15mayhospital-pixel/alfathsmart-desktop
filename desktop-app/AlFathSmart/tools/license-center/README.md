@@ -13,7 +13,8 @@
 
 - The customer PC generates/reads only its device fingerprint. It never generates or receives the vendor private signing key.
 - The License Center's Ed25519 private seed is stored locally encrypted with Windows DPAPI under the Windows user account that runs the Center. Keep this PC and its Windows profile protected.
-- The public verification key may be embedded in the customer application. The private key must never be committed to GitHub, copied to the customer PC, or added to GitHub Actions secrets.
+- The private key is not included in the customer installer and must never be committed to source control or copied to a customer PC.
+- The existing production update workflow still expects `ALFATH_UPDATE_PRIVATE_KEY_BASE64` to match `ALFATH_PUBLIC_KEY_BASE64`. That is a separate signing-path design issue; do not publish a production tag until update-signing keys are separated or their secure handling is explicitly reviewed. This change does not resolve the previously observed update-signing mismatch.
 - Do not press **إنشاء مفاتيح الشركة لأول مرة** on a replacement PC when an existing license history exists. Restore the original protected key on its original Windows device/user context; generating a different pair will make previously issued tokens fail verification.
 - Customer licenses are bound to the HWID supplied to the License Center. A different machine needs its own HWID and a newly issued license under the vendor's transfer policy.
 - The License Center is an internal tool. Do not publish its installer as a customer download.
