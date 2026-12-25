@@ -2,7 +2,7 @@ FROM rust:1-bookworm AS builder
 WORKDIR /build
 COPY Cargo.toml ./
 COPY src ./src
-RUN cargo build --release --locked
+RUN cargo build --release
 
 FROM debian:bookworm-slim
 RUN apt-get update \
