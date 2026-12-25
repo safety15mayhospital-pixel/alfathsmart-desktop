@@ -22,6 +22,7 @@ use std::{
     fs,
     net::SocketAddr,
     path::Path,
+    str::FromStr,
     sync::{Arc, Mutex},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -124,8 +125,15 @@ fn load_state() -> Result<AppState, String> {
         .trim_end_matches('/')
         .to_string();
 
-    if !public_url.starts_with("https://") || public_url.contains('?') || public_url.contains('#') {
-        return Err("LICENSE_CENTER_PUBLIC_URL must be an HTTPS origin.".into());
+    let origin_host = public_url.strip_prefix("https://").unwrap_or("");
+    if origin_host.is_empty()
+        || origin_host.contains('/')
+        || origin_host.contains('?')
+        || origin_host.contains('#')
+        || origin_host.contains('@')
+        || origin_host.bytes().any(|byte| byte.is_ascii_whitespace())
+    {
+        return Err("LICENSE_CENTER_PUBLIC_URL must be an HTTPS origin only, without a path or credentials.".into());
     }
 
     let mut seed_vec = B64.decode(&seed_b64).map_err(|_| "LICENSE_SIGNING_SEED_BASE64 is not valid Base64.".to_string())?;
