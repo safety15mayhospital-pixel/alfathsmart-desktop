@@ -26,6 +26,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use subtle::ConstantTimeEq;
+use zeroize::Zeroize;
 use tower_http::{
     services::ServeDir,
     set_header::SetResponseHeaderLayer,
@@ -113,7 +114,7 @@ fn read_setting(name: &str, file_name: &str) -> Result<String, String> {
 }
 
 fn load_state() -> Result<AppState, String> {
-    let seed_b64 = read_setting("LICENSE_SIGNING_SEED_BASE64", "LICENSE_SIGNING_SEED_FILE")?;
+    let mut seed_b64 = read_setting("LICENSE_SIGNING_SEED_BASE64", "LICENSE_SIGNING_SEED_FILE")?;
     let expected_public_b64 = read_setting("LICENSE_PUBLIC_KEY_BASE64", "LICENSE_PUBLIC_KEY_FILE")?;
     let admin_hash = read_setting("LICENSE_CENTER_ADMIN_PASSWORD_HASH", "LICENSE_CENTER_ADMIN_PASSWORD_HASH_FILE")?;
     let session_b64 = read_setting("LICENSE_CENTER_SESSION_KEY_BASE64", "LICENSE_CENTER_SESSION_KEY_FILE")?;
@@ -127,9 +128,11 @@ fn load_state() -> Result<AppState, String> {
         return Err("LICENSE_CENTER_PUBLIC_URL must be an HTTPS origin.".into());
     }
 
-    let seed_vec = B64.decode(seed_b64).map_err(|_| "LICENSE_SIGNING_SEED_BASE64 is not valid Base64.".to_string())?;
+    let mut seed_vec = B64.decode(&seed_b64).map_err(|_| "LICENSE_SIGNING_SEED_BASE64 is not valid Base64.".to_string())?;
+    seed_b64.zeroize();
     let mut seed: [u8; 32] = seed_vec.as_slice().try_into()
         .map_err(|_| "The Ed25519 license signing seed must decode to exactly 32 bytes.".to_string())?;
+    seed_vec.zeroize();
     let signing_key = SigningKey::from_bytes(&seed);
     seed.fill(0);
 
@@ -263,14 +266,16 @@ async fn health() -> impl IntoResponse {
     (StatusCode::OK, Json(serde_json::json!({"ok": true})))
 }
 
-async fn login(State(state): State<AppState>, headers: HeaderMap, Json(input): Json<LoginRequest>) -> Response {
+async fn login(State(state): State<AppState>, headers: HeaderMap, Json(mut input): Json<LoginRequest>) -> Response {
     if !request_origin_is_valid(&headers, &state.public_url) || !has_ajax_header(&headers) {
         return api_error(StatusCode::FORBIDDEN, "Invalid request origin.");
     }
     if !login_allowed(&state) {
         return api_error(StatusCode::TOO_MANY_REQUESTS, "Too many failed sign-in attempts. Try again in 15 minutes.");
     }
-    if !verify_admin_password(&input.password, &state.admin_password_hash) {
+    let password_valid = verify_admin_password(&input.password, &state.admin_password_hash);
+    input.password.zeroize();
+    if !password_valid {
         record_login_failure(&state);
         return api_error(StatusCode::UNAUTHORIZED, "كلمة المرور غير صحيحة.");
     }
@@ -340,7 +345,7 @@ async fn issue_license(State(state): State<AppState>, headers: HeaderMap, Json(i
     let customer_name = input.customer_name.trim();
     let hwid = input.hwid.trim().to_ascii_uppercase();
     let tier = input.tier.trim().to_ascii_lowercase();
-    if customer_name.is_empty() || customer_name.chars().count() > 200 || customer_name.chars().any(char::is_control) {
+    if customer_name.is_empty() || customer_name.len() > 200 || customer_name.chars().any(char::is_control) {
         return api_error(StatusCode::BAD_REQUEST, "اكتب اسم العميل بحد أقصى 200 حرف.");
     }
     if !valid_hwid(&hwid) {
@@ -448,7 +453,7 @@ fn run_setup_command(command: &str) -> Result<(), String> {
             Ok(())
         }
         "hash-password" => {
-            let password = rpassword::prompt_password("كلمة مرور دخول مركز التفعيل: ")
+            let mut password = rpassword::prompt_password("كلمة مرور دخول مركز التفعيل: ")
                 .map_err(|e| format!("تعذر قراءة كلمة المرور: {e}"))?;
             if password.len() < 14 {
                 return Err("يجب أن تكون كلمة المرور 14 حرفًا على الأقل.".into());
@@ -457,6 +462,7 @@ fn run_setup_command(command: &str) -> Result<(), String> {
             let hash = Argon2::default().hash_password(password.as_bytes(), &salt)
                 .map_err(|e| format!("تعذر تشفير كلمة المرور: {e}"))?;
             println!("{hash}");
+            password.zeroize();
             Ok(())
         }
         _ => Err("Unknown command. Use generate-key, hash-password, or serve.".into()),
