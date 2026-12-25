@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - 'test-release/**'
     tags:
       - 'v*'
     paths:
@@ -103,7 +104,7 @@ jobs:
           if (-not (Test-Path "ui/index.html")) { throw "Customer offline UI is missing." }
 
       - name: Stamp installer version from release tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/test-release/')
         run: |
           $version = "$env:GITHUB_REF_NAME".Substring(1)
           $parts = $version.Split('.')
@@ -276,7 +277,7 @@ jobs:
           retention-days: 30
 
       - name: Publish customer installer to public website Releases
-        if: startsWith(github.ref, 'refs/tags/') && env.ALFATH_PUBLIC_KEY_BASE64 != '' && env.ALFATH_PUBLIC_RELEASE_TOKEN != '' && env.ALFATH_UPDATE_PRIVATE_KEY_BASE64 != ''
+        if: (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/test-release/')) && env.ALFATH_PUBLIC_KEY_BASE64 != '' && env.ALFATH_PUBLIC_RELEASE_TOKEN != '' && env.ALFATH_UPDATE_PRIVATE_KEY_BASE64 != ''
         uses: softprops/action-gh-release@v2
         with:
           repository: safety15mayhospital-pixel/al-fateh-smart-systems
