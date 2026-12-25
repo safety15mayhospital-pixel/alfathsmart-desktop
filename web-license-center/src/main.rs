@@ -133,11 +133,12 @@ fn load_state() -> Result<AppState, String> {
     let signing_key = SigningKey::from_bytes(&seed);
     seed.fill(0);
 
-    let derived_public = B64.encode(signing_key.verifying_key().to_bytes());
+    let derived_public_bytes = signing_key.verifying_key().to_bytes();
     let expected_public = B64.decode(expected_public_b64).map_err(|_| "LICENSE_PUBLIC_KEY_BASE64 is not valid Base64.".to_string())?;
-    if expected_public.len() != 32 || derived_public.as_bytes().ct_eq(B64.encode(&expected_public).as_bytes()).unwrap_u8() != 1 {
+    if expected_public.len() != 32 || expected_public.as_slice().ct_eq(derived_public_bytes.as_slice()).unwrap_u8() != 1 {
         return Err("The configured license signing seed does not match LICENSE_PUBLIC_KEY_BASE64. Refusing to start.".into());
     }
+    let derived_public = B64.encode(derived_public_bytes);
 
     let session_secret = B64.decode(session_b64).map_err(|_| "The session key is not valid Base64.".to_string())?;
     if session_secret.len() < 32 {
@@ -310,7 +311,7 @@ async fn status(State(state): State<AppState>, headers: HeaderMap) -> Response {
     Json(serde_json::json!({
         "ok": true,
         "product": PRODUCT_ID,
-        "publicKey": *state.public_key_b64,
+        "publicKey": state.public_key_b64.as_str(),
         "database": "ready"
     })).into_response()
 }
