@@ -25,14 +25,8 @@ npm install
 npx wrangler login
 ~~~
 
-4. Create the D1 database:
-
-~~~sh
-npx wrangler d1 create alfathsmart-license-center
-~~~
-
-5. Copy the returned database UUID into database_id in wrangler.toml, replacing the placeholder UUID.
-6. Apply the database schema:
+4. The D1 database has already been created in the owner's Cloudflare Default account as `alfathsmart-license-center` with ID `9c2c4bf3-1fc2-4b0f-8ec2-fdc9bde2c105`; this ID is configured in `wrangler.toml`. If deploying to a different Cloudflare account, create a separate D1 database and replace the ID with that account's generated UUID.
+5. Apply the database schema:
 
 ~~~sh
 npx wrangler d1 migrations apply alfathsmart-license-center --remote
