@@ -57,6 +57,7 @@ struct LicensePayload {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct IssuedLicense {
     token: String,
     license_id: String,
