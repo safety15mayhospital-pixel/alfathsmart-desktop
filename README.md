@@ -70,3 +70,11 @@ git push origin v2.7.2
 The Windows runner runs Rust tests, builds the NSIS EXE, calculates SHA-256, and publishes `AlFathSmart-Setup.exe` plus `SHA256SUMS.txt` to the public website repository as release `alfathsmart-v2.7.2`. The website download button points to the latest public release asset.
 
 If the public key is absent, the workflow skips public release publishing. If the release token is absent, it also skips publishing. If the manifest URL is absent, the build can still succeed but automatic updates remain unconfigured. Do not distribute an unverified build to customers. A successful GitHub build is not a substitute for a clean Windows offline installation/activation test.
+
+## Customer-device license issuance
+
+The internal License Center is built separately by `.github/workflows/alfathsmart-license-center-build.yml`. See [the License Center guide](desktop-app/AlFathSmart/tools/license-center/README.md) for the customer HWID → vendor-signed token workflow.
+
+The customer app reads and copies its own device fingerprint. The trusted company License Center issues an Ed25519-signed token bound to that HWID. The customer app verifies the signature and exact HWID locally. The vendor private signing key remains protected on the company's Windows License Center PC and is never shipped to customers or stored in GitHub Actions.
+
+The internal License Center installer is published only as a private Actions artifact, retained for 30 days; it is not published to the public website Releases.
