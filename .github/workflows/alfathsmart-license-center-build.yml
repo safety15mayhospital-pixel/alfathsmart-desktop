@@ -71,9 +71,35 @@ jobs:
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
             choco install nsis -y --no-progress
           }
-          $nsis = Get-Command makensis -ErrorAction SilentlyContinue
-          if (-not $nsis) { throw "NSIS makensis.exe was not found." }
-          & $nsis.Source /VERSION
+
+          # Chocolatey installs NSIS, but the current PowerShell process may not
+          # inherit the PATH updates from the installer.
+          $nsisCandidates = @()
+          $programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
+          if (-not [string]::IsNullOrWhiteSpace($programFilesX86)) {
+            $nsisCandidates += Join-Path $programFilesX86 "NSIS\makensis.exe"
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+            $nsisCandidates += Join-Path $env:ProgramFiles "NSIS\makensis.exe"
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:ChocolateyInstall)) {
+            $nsisCandidates += Join-Path $env:ChocolateyInstall "lib\nsis.install\tools\makensis.exe"
+          }
+
+          $nsisPath = $nsisCandidates |
+            Where-Object { Test-Path $_ -PathType Leaf } |
+            Select-Object -First 1
+          if (-not $nsisPath) {
+            $nsisCommand = Get-Command makensis -ErrorAction SilentlyContinue
+            if ($nsisCommand) { $nsisPath = $nsisCommand.Source }
+          }
+          if (-not $nsisPath) { throw "NSIS was installed but makensis.exe was not found in the expected locations." }
+
+          $nsisDirectory = Split-Path -Parent $nsisPath
+          $nsisDirectory | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $env:PATH = "$nsisDirectory;$env:PATH"
+          & $nsisPath /VERSION
+          if ($LASTEXITCODE -ne 0) { throw "NSIS makensis.exe could not run." }
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
